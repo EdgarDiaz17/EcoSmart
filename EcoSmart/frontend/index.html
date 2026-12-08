@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EcoSmart · Predicción de consumo eléctrico</title>
+    <link rel="stylesheet" href="styles.css">
+    <!-- Chart.js por CDN: solo para la gráfica interactiva de 24 horas -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+    <!-- 1. ENCABEZADO -->
+    <header class="encabezado">
+        <div class="contenedor encabezado-contenido">
+            <div class="logo">
+                <span class="logo-icono" aria-hidden="true">⚡</span>
+                <span class="logo-texto">Eco<strong>Smart</strong></span>
+            </div>
+            <nav class="menu">
+                <a href="#prediccion">Predicción</a>
+                <a href="#historial">Historial</a>
+                <a href="#modelo">Modelo</a>
+                <a href="#como-funciona">Cómo funciona</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="contenedor">
+
+        <!-- 2. EXPLICACIÓN DEL PROYECTO -->
+        <section class="presentacion">
+            <h1>Predicción inteligente del consumo eléctrico doméstico</h1>
+            <p>
+                EcoSmart estima cuánta energía consumen los electrodomésticos de una vivienda
+                a partir de la hora, el día de la semana y las condiciones de temperatura,
+                humedad y viento. Usa un modelo de <strong>Random Forest</strong> entrenado con
+                datos reales de una vivienda de Bélgica (UCI Machine Learning Repository).
+            </p>
+        </section>
+
+        <!-- 3, 4, 5, 6, 7. FORMULARIO + RESULTADO + INDICADOR + GRÁFICA -->
+        <section id="prediccion" class="cuadricula-prediccion">
+
+            <!-- Formulario -->
+            <article class="tarjeta">
+                <h2>Datos de entrada</h2>
+                <p class="texto-ayuda">Cargar un ejemplo:</p>
+                <div class="botones-ejemplo">
+                    <button type="button" class="boton-secundario" data-ejemplo="normal">Día típico</button>
+                    <button type="button" class="boton-secundario" data-ejemplo="calor">Calor y humedad</button>
+                </div>
+
+                <form id="formulario-prediccion" novalidate>
+                    <fieldset>
+                        <legend>Tiempo</legend>
+                        <div class="campos">
+                            <label>Hora del día (0-23)
+                                <input type="number" name="hora" min="0" max="23" step="1" value="18" required>
+                            </label>
+                            <label>Día de la semana
+                                <select name="dia_semana">
+                                    <option value="0">Lunes</option>
+                                    <option value="1">Martes</option>
+                                    <option value="2" selected>Miércoles</option>
+                                    <option value="3">Jueves</option>
+                                    <option value="4">Viernes</option>
+                                    <option value="5">Sábado</option>
+                                    <option value="6">Domingo</option>
+                                </select>
+                            </label>
+                        </div>
+                    </fieldset>
+
+                    <fieldset>
+                        <legend>Interior de la vivienda</legend>
+                        <div class="campos">
+                            <label>Temperatura cocina (°C)
+                                <input type="number" name="temperatura_cocina" min="0" max="40" step="0.1" value="21.7" required>
+                            </label>
+                            <label>Humedad cocina (%)
+                                <input type="number" name="humedad_cocina" min="0" max="100" step="0.1" value="40.3" required>
+                            </label>
+                            <label>Temperatura sala (°C)
+                                <input type="number" name="temperatura_sala" min="0" max="40" step="0.1" value="20.3" required>
+                            </label>
+                            <label>Humedad sala (%)
+                                <input type="number" name="humedad_sala" min="0" max="100" step="0.1" value="40.4" required>
+                            </label>
+                        </div>
+                    </fieldset>
+
+                    <fieldset>
+                        <legend>Exterior</legend>
+                        <div class="campos">
+                            <label>Temperatura exterior (°C)
+                                <input type="number" name="temperatura_exterior" min="-30" max="50" step="0.1" value="7.4" required>
+                            </label>
+                            <label>Humedad exterior (%)
+                                <input type="number" name="humedad_exterior" min="0" max="100" step="0.1" value="79.8" required>
+                            </label>
+                            <label>Velocidad del viento (m/s)
+                                <input type="number" name="velocidad_viento" min="0" max="40" step="0.1" value="4.0" required>
+                            </label>
+                        </div>
+                    </fieldset>
+
+                    <button type="submit" id="boton-predecir" class="boton-principal">Predecir consumo</button>
+                    <div id="mensaje-error" class="mensaje-error" role="alert" hidden></div>
+                </form>
+            </article>
+
+            <!-- Resultado -->
+            <div class="columna-resultados">
+                <article class="tarjeta tarjeta-resultado">
+                    <h2>Consumo estimado</h2>
+                    <p id="texto-sin-resultado" class="texto-ayuda">
+                        Completa el formulario y presiona <strong>Predecir consumo</strong>.
+                    </p>
+                    <div id="bloque-resultado" hidden>
+                        <p class="valor-principal">
+                            <span id="valor-consumo">--</span>
+                            <span class="unidad">Wh</span>
+                        </p>
+                        <p class="texto-ayuda">en un intervalo de 10 minutos</p>
+                        <p class="dato-secundario">
+                            Potencia media equivalente: <strong id="valor-potencia">--</strong> W
+                        </p>
+
+                        <!-- Indicador visual del consumo -->
+                        <div class="indicador">
+                            <div class="indicador-encabezado">
+                                <span>Nivel de consumo</span>
+                                <span id="etiqueta-nivel" class="etiqueta-nivel">--</span>
+                            </div>
+                            <div class="barra-indicador" aria-hidden="true">
+                                <div id="relleno-indicador" class="relleno-indicador"></div>
+                                <div id="marca-p50" class="marca-referencia"></div>
+                                <div id="marca-p80" class="marca-referencia"></div>
+                            </div>
+                            <p id="texto-referencias" class="texto-ayuda"></p>
+                        </div>
+
+                        <ul id="lista-advertencias" class="lista-advertencias"></ul>
+                    </div>
+                </article>
+
+                <article class="tarjeta">
+                    <h2>Consumo estimado durante el día</h2>
+                    <p class="texto-ayuda">
+                        Predicción del modelo para cada hora, manteniendo iguales las demás variables.
+                        El punto resaltado es la hora elegida.
+                    </p>
+                    <div class="contenedor-grafica">
+                        <canvas id="grafica-dia" aria-label="Gráfica del consumo estimado por hora"></canvas>
+                    </div>
+                    <p id="texto-grafica-vacia" class="texto-ayuda">La gráfica aparecerá después de la primera predicción.</p>
+                </article>
+            </div>
+        </section>
+
+        <!-- HISTORIAL DE PREDICCIONES Y PRUEBAS -->
+        <section id="historial">
+            <h2 class="titulo-seccion">Historial</h2>
+
+            <!-- Predicciones hechas desde el formulario (se guardan en este navegador) -->
+            <article class="tarjeta">
+                <div class="cabecera-tarjeta">
+                    <div>
+                        <h3>Predicciones realizadas</h3>
+                        <p class="texto-ayuda">
+                            Cada vez que presionas <strong>Predecir consumo</strong> se guarda un registro en este
+                            navegador (<code>localStorage</code>), incluso si hubo errores. Se conservan los últimos
+                            30. Haz clic en un registro para ver el detalle.
+                        </p>
+                    </div>
+                    <div class="acciones-historial">
+                        <span id="contador-historial" class="insignia">0 registros</span>
+                        <button type="button" id="boton-limpiar-historial" class="boton-secundario boton-peligro" disabled>
+                            Limpiar historial
+                        </button>
+                    </div>
+                </div>
+                <p id="historial-vacio" class="texto-ayuda">Aún no hay predicciones registradas.</p>
+                <div id="lista-historial" class="lista-historial"></div>
+            </article>
+
+            <!-- Última ejecución de backend/pruebas.py (leída desde /api/pruebas) -->
+            <article class="tarjeta tarjeta-pruebas">
+                <div class="cabecera-tarjeta">
+                    <div>
+                        <h3>Pruebas automáticas (<code>pruebas.py</code>)</h3>
+                        <p class="texto-ayuda">
+                            Resultado real de la última ejecución de <code>python backend/pruebas.py</code>,
+                            guardado en <code>resultados/pruebas/</code>. Las miniaturas son la curva de 24 h que
+                            devolvió la API en cada caso.
+                        </p>
+                    </div>
+                    <span id="resumen-pruebas" class="insignia">Cargando…</span>
+                </div>
+                <div id="lista-pruebas" class="lista-historial"></div>
+            </article>
+        </section>
+
+        <!-- Ventana de detalle de un registro del historial -->
+        <dialog id="dialogo-detalle" class="dialogo-detalle" aria-labelledby="detalle-titulo">
+            <div class="dialogo-contenido">
+                <div class="dialogo-encabezado">
+                    <h3 id="detalle-titulo">Detalle de la predicción</h3>
+                    <button type="button" id="boton-cerrar-detalle" class="boton-secundario" aria-label="Cerrar">✕</button>
+                </div>
+                <p id="detalle-fecha" class="texto-ayuda"></p>
+                <div id="detalle-resumen" class="detalle-resumen"></div>
+                <div id="detalle-contenedor-grafica" class="contenedor-grafica contenedor-grafica-detalle">
+                    <canvas id="grafica-detalle" aria-label="Curva de 24 horas del registro"></canvas>
+                </div>
+                <h4>Datos de entrada</h4>
+                <div class="tabla-desplazable">
+                    <table class="tabla-metricas tabla-detalle">
+                        <tbody id="detalle-datos"></tbody>
+                    </table>
+                </div>
+                <ul id="detalle-mensajes" class="lista-advertencias"></ul>
+                <button type="button" id="boton-cargar-registro" class="boton-principal">Cargar estos datos en el formulario</button>
+            </div>
+        </dialog>
+
+        <!-- 8 y 9. INFORMACIÓN DEL MODELO Y MÉTRICAS -->
+        <section id="modelo">
+            <h2 class="titulo-seccion">Información del modelo</h2>
+            <div class="cuadricula-informacion">
+                <article class="tarjeta tarjeta-dato">
+                    <span class="dato-titulo">Algoritmo</span>
+                    <span class="dato-valor">Random Forest</span>
+                    <span class="texto-ayuda" id="info-arboles">--</span>
+                </article>
+                <article class="tarjeta tarjeta-dato">
+                    <span class="dato-titulo">Entrenamiento</span>
+                    <span class="dato-valor" id="info-filas-entrenamiento">--</span>
+                    <span class="texto-ayuda" id="info-periodo-entrenamiento">--</span>
+                </article>
+                <article class="tarjeta tarjeta-dato">
+                    <span class="dato-titulo">Prueba (datos no vistos)</span>
+                    <span class="dato-valor" id="info-filas-prueba">--</span>
+                    <span class="texto-ayuda" id="info-periodo-prueba">--</span>
+                </article>
+                <article class="tarjeta tarjeta-dato">
+                    <span class="dato-titulo">Variables de entrada</span>
+                    <span class="dato-valor" id="info-numero-variables">--</span>
+                    <span class="texto-ayuda">hora, día, temperatura, humedad y viento</span>
+                </article>
+            </div>
+
+            <article class="tarjeta">
+                <h3>Métricas de evaluación (datos de prueba)</h3>
+                <p class="texto-ayuda">
+                    Valores reales calculados por <code>entrenar.py</code> con datos cronológicamente
+                    posteriores al entrenamiento. MAE y RMSE en Wh: menor es mejor. R²: mayor es mejor.
+                </p>
+                <div class="tabla-desplazable">
+                    <table class="tabla-metricas">
+                        <thead>
+                            <tr>
+                                <th>Modelo</th>
+                                <th>MAE (Wh)</th>
+                                <th>RMSE (Wh)</th>
+                                <th>R²</th>
+                            </tr>
+                        </thead>
+                        <tbody id="cuerpo-tabla-metricas">
+                            <tr><td colspan="4">Cargando métricas…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </article>
+
+            <div class="cuadricula-imagenes">
+                <figure class="tarjeta figura">
+                    <img src="/resultados/entrenamiento/graficas/comparacion_modelos.png" alt="Comparación de MAE, RMSE y R² entre Random Forest y las líneas base">
+                    <figcaption>Comparación de modelos en el periodo de prueba.</figcaption>
+                </figure>
+                <figure class="tarjeta figura">
+                    <img src="/resultados/entrenamiento/graficas/predicciones.png" alt="Consumo real frente a consumo predicho por el Random Forest">
+                    <figcaption>Valores reales frente a predichos.</figcaption>
+                </figure>
+                <figure class="tarjeta figura">
+                    <img src="/resultados/entrenamiento/graficas/importancia_variables.png" alt="Importancia de cada variable en el Random Forest">
+                    <figcaption>Importancia de cada variable.</figcaption>
+                </figure>
+            </div>
+        </section>
+
+        <!-- 10. CÓMO FUNCIONA -->
+        <section id="como-funciona">
+            <h2 class="titulo-seccion">¿Cómo funciona?</h2>
+            <div class="cuadricula-pasos">
+                <article class="tarjeta paso">
+                    <span class="numero-paso">1</span>
+                    <h3>Datos reales</h3>
+                    <p>19 735 registros cada 10 minutos (enero a mayo de 2016) de una vivienda en Bélgica: consumo, sensores interiores y clima.</p>
+                </article>
+                <article class="tarjeta paso">
+                    <span class="numero-paso">2</span>
+                    <h3>Entrenamiento</h3>
+                    <p>El Random Forest aprende con el 80 % más antiguo de los datos. Combina 200 árboles de decisión y promedia sus respuestas.</p>
+                </article>
+                <article class="tarjeta paso">
+                    <span class="numero-paso">3</span>
+                    <h3>Evaluación honesta</h3>
+                    <p>Se evalúa con el 20 % más reciente, que el modelo nunca vio, y se compara con una línea base que siempre predice el promedio.</p>
+                </article>
+                <article class="tarjeta paso">
+                    <span class="numero-paso">4</span>
+                    <h3>Predicción</h3>
+                    <p>Flask carga el modelo guardado y responde a tu formulario en milisegundos, sin volver a entrenar.</p>
+                </article>
+            </div>
+
+            <article class="tarjeta aviso">
+                <h3>Limitaciones importantes</h3>
+                <p>
+                    El modelo se entrenó con <strong>una sola vivienda de Bélgica</strong> durante invierno y primavera.
+                    Sus resultados no representan necesariamente el consumo de los hogares mexicanos ni de otras casas.
+                    El consumo de electrodomésticos depende mucho del comportamiento de las personas, por lo que la
+                    precisión es limitada (R² bajo). Úsalo como apoyo educativo, no para decisiones de facturación.
+                </p>
+            </article>
+        </section>
+    </main>
+
+    <footer class="pie">
+        <div class="contenedor">
+            <p>
+                EcoSmart · Proyecto de Fundamentos de Inteligencia Artificial ·
+                Datos: Candanedo, L. (2017). <em>Appliances Energy Prediction</em> [Dataset].
+                UCI Machine Learning Repository.
+                <a href="https://doi.org/10.24432/C5VC8G" target="_blank" rel="noopener">doi.org/10.24432/C5VC8G</a>
+                · Licencia CC BY 4.0
+            </p>
+        </div>
+    </footer>
+
+    <script src="script.js"></script>
+</body>
+</html>

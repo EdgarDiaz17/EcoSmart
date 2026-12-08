@@ -1,0 +1,4 @@
+﻿modelo,MAE,RMSE,R2
+Línea base (media),52.6849,91.0534,-0.0003
+Línea base (mediana),43.2784,98.0372,-0.1597
+Random Forest,50.6117,84.4663,0.1392
